@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Cosmetics.ApplicationCore.Entities;
 using Cosmetics.ApplicationCore.Entities.OrderAggregate;
 using Cosmetics.Infrastructure.Data;
@@ -16,6 +17,8 @@ public partial class MainWindow : Window
     private List<Order> _allOrders = new();
     private readonly ObservableCollection<PosCartItem> _posCart = new();
     private List<CustomerDisplayItem> _allCustomers = new();
+    private List<AccountDisplayItem> _allAccounts = new();
+    private List<ActivityLogDisplayItem> _allActivityLogs = new();
 
     private string _currentRole = "Admin";
     private string _currentUserDisplayName = "Chủ cửa hàng (Admin)";
@@ -39,6 +42,7 @@ public partial class MainWindow : Window
     {
         ApplyRolePermissions();
         await LoadDataAsync();
+        await LogActivityAsync("Đăng nhập", $"Đăng nhập thành công với vai trò {_currentUserDisplayName}");
     }
 
     private void ApplyRolePermissions()
@@ -46,19 +50,21 @@ public partial class MainWindow : Window
         TxtCurrentUserRole.Text = _currentUserDisplayName;
         TxtCurrentUserEmail.Text = _currentUserEmail;
 
-        if (_currentRole == "Manager")
+        if (_currentRole == "Manager" || _currentRole == "QuanLyKho")
         {
-            // Quản lý kho: Thấy Dashboard, Kho hàng, Khách hàng. Ẩn POS và Đơn hàng
+            // Quản lý kho: Thấy Dashboard, Kho hàng, Khách hàng. Ẩn POS, Đơn hàng, Quản lý tài khoản
             BtnNavPos.Visibility = Visibility.Collapsed;
             BtnNavOrders.Visibility = Visibility.Collapsed;
+            BtnNavAccounts.Visibility = Visibility.Collapsed;
             SwitchTab("Products");
         }
-        else if (_currentRole == "Cashier")
+        else if (_currentRole == "Cashier" || _currentRole == "ThuNgan")
         {
-            // Thu ngân: Thấy POS, Đơn hàng, Khách hàng. Ẩn Dashboard, Kho hàng, nút xuất Excel
+            // Thu ngân: Thấy POS, Đơn hàng, Khách hàng. Ẩn Dashboard, Kho hàng, xuất Excel, Quản lý tài khoản
             BtnNavDashboard.Visibility = Visibility.Collapsed;
             BtnNavProducts.Visibility = Visibility.Collapsed;
             BtnExportExcel.Visibility = Visibility.Collapsed;
+            BtnNavAccounts.Visibility = Visibility.Collapsed;
             SwitchTab("Pos");
         }
         else
@@ -69,6 +75,7 @@ public partial class MainWindow : Window
             BtnNavProducts.Visibility = Visibility.Visible;
             BtnNavOrders.Visibility = Visibility.Visible;
             BtnNavCustomers.Visibility = Visibility.Visible;
+            BtnNavAccounts.Visibility = Visibility.Visible;
             BtnExportExcel.Visibility = Visibility.Visible;
             SwitchTab("Dashboard");
         }
@@ -108,6 +115,10 @@ public partial class MainWindow : Window
 
             // 7. Cập nhật danh sách khách hàng
             UpdateCustomers();
+
+            // 8. Cập nhật tài khoản & nhật ký
+            UpdateAccounts();
+            UpdateActivityLogs();
         }
         catch (Exception ex)
         {
@@ -246,6 +257,8 @@ public partial class MainWindow : Window
             await context.SaveChangesAsync();
 
             decimal orderTotal = _posCart.Sum(c => c.Subtotal);
+            await LogActivityAsync("Bán hàng POS", $"Hoàn tất đơn hàng POS #{order.Id} trị giá {orderTotal:N0} ₫ cho khách: {customerName}");
+
             MessageBox.Show($"Thanh toán thành công hóa đơn #{order.Id}!\nTổng tiền: {orderTotal:N0} ₫\nĐã trừ tồn kho và cập nhật doanh thu Dashboard.", 
                             "Thanh Toán Thành Công", MessageBoxButton.OK, MessageBoxImage.Information);
 
@@ -502,6 +515,7 @@ public partial class MainWindow : Window
         TabProducts.Visibility = tabTag == "Products" ? Visibility.Visible : Visibility.Collapsed;
         TabOrders.Visibility = tabTag == "Orders" ? Visibility.Visible : Visibility.Collapsed;
         TabCustomers.Visibility = tabTag == "Customers" ? Visibility.Visible : Visibility.Collapsed;
+        TabAccounts.Visibility = tabTag == "Accounts" ? Visibility.Visible : Visibility.Collapsed;
 
         switch (tabTag)
         {
@@ -524,6 +538,12 @@ public partial class MainWindow : Window
             case "Customers":
                 TxtPageTitle.Text = "Quản Lý Khách Hàng";
                 TxtPageSubtitle.Text = "Danh bạ khách hàng thân thiết, lịch sử mua hàng và phân hạng thành viên";
+                break;
+            case "Accounts":
+                TxtPageTitle.Text = "Quản Lý Tài Khoản & Nhật Ký";
+                TxtPageSubtitle.Text = "Quản lý danh sách người dùng, cấp quyền truy cập và theo dõi nhật ký hoạt động";
+                UpdateAccounts();
+                UpdateActivityLogs();
                 break;
         }
     }
@@ -590,7 +610,7 @@ public partial class MainWindow : Window
     }
 
     // ================= 7. XUẤT EXCEL & ĐĂNG XUẤT =================
-    private void BtnExportExcel_Click(object sender, RoutedEventArgs e)
+    private async void BtnExportExcel_Click(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -625,6 +645,8 @@ public partial class MainWindow : Window
                     writer.WriteLine($"{p.Id},{cleanName},{brand},{type},{p.Price},{p.OriginalPrice},{p.StockQuantity},{p.SkinType}");
                 }
 
+                await LogActivityAsync("Xuất báo cáo", $"Xuất báo cáo doanh thu và kho hàng sang file Excel: {System.IO.Path.GetFileName(saveDialog.FileName)}");
+
                 MessageBox.Show($"Xuất báo cáo Excel thành công!\nĐường dẫn: {saveDialog.FileName}", 
                                 "Thành công", MessageBoxButton.OK, MessageBoxImage.Information);
             }
@@ -652,6 +674,289 @@ public partial class MainWindow : Window
         await LoadDataAsync();
         MessageBox.Show("Dữ liệu đã được đồng bộ mới nhất từ CSDL SQL Server!", "Thành công", MessageBoxButton.OK, MessageBoxImage.Information);
     }
+
+    // ================= 8. XỬ LÝ QUẢN LÝ TÀI KHOẢN & NHẬT KÝ =================
+    private async Task LogActivityAsync(string action, string details)
+    {
+        try
+        {
+            using var scope = App.ServiceProvider.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CatalogContext>();
+            var log = new ActivityLog(_currentUserEmail, _currentUserDisplayName, action, details);
+            context.ActivityLogs.Add(log);
+            await context.SaveChangesAsync();
+
+            UpdateActivityLogs();
+        }
+        catch
+        {
+            // Bỏ qua lỗi ghi nhật ký ngầm
+        }
+    }
+
+    private void UpdateAccounts()
+    {
+        try
+        {
+            using var scope = App.ServiceProvider.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CatalogContext>();
+            var accounts = context.UserAccounts.OrderBy(u => u.Id).ToList();
+
+            _allAccounts = accounts.Select(u => new AccountDisplayItem
+            {
+                Id = u.Id,
+                UserName = u.UserName,
+                FullName = u.FullName,
+                Role = u.RoleDisplayName,
+                PhoneNumber = u.PhoneNumber,
+                Email = u.Email,
+                IsActive = u.IsActive
+            }).ToList();
+
+            if (DgAccounts != null)
+            {
+                DgAccounts.ItemsSource = _allAccounts;
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Lỗi tải danh sách tài khoản: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void UpdateActivityLogs()
+    {
+        try
+        {
+            using var scope = App.ServiceProvider.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CatalogContext>();
+            var logs = context.ActivityLogs.OrderByDescending(l => l.Timestamp).Take(50).ToList();
+
+            _allActivityLogs = logs.Select(l => new ActivityLogDisplayItem
+            {
+                Id = l.Id,
+                UserName = l.UserName,
+                UserDisplayName = string.IsNullOrWhiteSpace(l.UserDisplayName) ? l.UserName : l.UserDisplayName,
+                Action = l.Action,
+                Details = l.Details,
+                Timestamp = l.Timestamp
+            }).ToList();
+
+            if (IcActivityLogs != null)
+            {
+                IcActivityLogs.ItemsSource = _allActivityLogs;
+            }
+        }
+        catch
+        {
+            // Bỏ qua lỗi hiển thị log
+        }
+    }
+
+    private async void BtnAddAccount_Click(object sender, RoutedEventArgs e)
+    {
+        var addDialog = new AddAccountWindow();
+        addDialog.Owner = this;
+        if (addDialog.ShowDialog() == true && addDialog.CreatedAccount != null)
+        {
+            var created = addDialog.CreatedAccount;
+            UpdateAccounts();
+            await LogActivityAsync("Cấp tài khoản", $"Cấp tài khoản mới: '{created.UserName}' ({created.FullName}) với vai trò {created.Role}");
+            MessageBox.Show($"Đã cấp tài khoản '{created.UserName}' thành công!", "Thành công", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    private async void BtnToggleLockAccount_Click(object sender, RoutedEventArgs e)
+    {
+        if (DgAccounts.SelectedItem is not AccountDisplayItem selected)
+        {
+            MessageBox.Show("Vui lòng chọn một tài khoản từ danh sách để Khóa hoặc Mở khóa!", "Chưa chọn tài khoản", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (selected.UserName.ToLower() == "admin" || selected.UserName.ToLower() == _currentUserEmail.ToLower())
+        {
+            MessageBox.Show("Không thể khóa tài khoản Quản trị viên chính đang đăng nhập!", "Cảnh báo bảo mật", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            using var scope = App.ServiceProvider.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CatalogContext>();
+            var acc = context.UserAccounts.FirstOrDefault(u => u.Id == selected.Id);
+            if (acc != null)
+            {
+                acc.IsActive = !acc.IsActive;
+                await context.SaveChangesAsync();
+
+                string actionName = acc.IsActive ? "Mở khóa tài khoản" : "Khóa tài khoản";
+                string details = $"{actionName}: '{acc.UserName}' ({acc.FullName})";
+                await LogActivityAsync(actionName, details);
+
+                UpdateAccounts();
+                MessageBox.Show($"Đã {actionName.ToLower()} '{acc.UserName}' thành công!", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Lỗi cập nhật trạng thái tài khoản: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void BtnChangeAccountPassword_Click(object sender, RoutedEventArgs e)
+    {
+        if (DgAccounts.SelectedItem is not AccountDisplayItem selected)
+        {
+            MessageBox.Show("Vui lòng chọn một tài khoản để đổi mật khẩu!", "Chưa chọn tài khoản", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            using var scope = App.ServiceProvider.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CatalogContext>();
+            var acc = context.UserAccounts.FirstOrDefault(u => u.Id == selected.Id);
+            if (acc != null)
+            {
+                var changeDialog = new ChangePasswordWindow(acc);
+                changeDialog.Owner = this;
+                if (changeDialog.ShowDialog() == true)
+                {
+                    await LogActivityAsync("Đổi mật khẩu", $"Đổi mật khẩu cho tài khoản '{acc.UserName}'");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Lỗi: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void BtnDeleteAccount_Click(object sender, RoutedEventArgs e)
+    {
+        if (DgAccounts.SelectedItem is not AccountDisplayItem selected)
+        {
+            MessageBox.Show("Vui lòng chọn tài khoản muốn xóa!", "Chưa chọn tài khoản", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (selected.UserName.ToLower() == "admin" || selected.UserName.ToLower() == _currentUserEmail.ToLower())
+        {
+            MessageBox.Show("Không thể xóa tài khoản Quản trị viên đang sử dụng!", "Cảnh báo", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var confirm = MessageBox.Show($"Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản '{selected.UserName}' ({selected.FullName}) không?", 
+                                      "Xác nhận xóa tài khoản", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirm == MessageBoxResult.Yes)
+        {
+            try
+            {
+                using var scope = App.ServiceProvider.CreateScope();
+                var context = scope.ServiceProvider.GetRequiredService<CatalogContext>();
+                var acc = context.UserAccounts.FirstOrDefault(u => u.Id == selected.Id);
+                if (acc != null)
+                {
+                    context.UserAccounts.Remove(acc);
+                    await context.SaveChangesAsync();
+
+                    await LogActivityAsync("Xóa tài khoản", $"Xóa tài khoản: '{selected.UserName}' ({selected.FullName})");
+                    UpdateAccounts();
+                    MessageBox.Show($"Đã xóa tài khoản '{selected.UserName}' thành công!", "Thành công", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Lỗi xóa tài khoản: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+    }
+
+    private void BtnRefreshAccounts_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateAccounts();
+        MessageBox.Show("Đã làm mới danh sách tài khoản!", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void BtnRefreshActivityLogs_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateActivityLogs();
+    }
+
+    private async void BtnClearActivityLogs_Click(object sender, RoutedEventArgs e)
+    {
+        var confirm = MessageBox.Show("Bạn có chắc chắn muốn dọn sạch toàn bộ nhật ký hoạt động không?", 
+                                      "Xác nhận xóa nhật ký", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirm == MessageBoxResult.Yes)
+        {
+            try
+            {
+                using var scope = App.ServiceProvider.CreateScope();
+                var context = scope.ServiceProvider.GetRequiredService<CatalogContext>();
+                context.ActivityLogs.RemoveRange(context.ActivityLogs);
+                await context.SaveChangesAsync();
+
+                await LogActivityAsync("Dọn dẹp nhật ký", "Admin đã dọn sạch lịch sử nhật ký hoạt động cũ");
+                UpdateActivityLogs();
+                MessageBox.Show("Đã xóa sạch nhật ký hoạt động!", "Thành công", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Lỗi: {ex.Message}", "Lỗi", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+    }
+}
+
+// Model hiển thị bảng tài khoản
+public class AccountDisplayItem
+{
+    public int Id { get; set; }
+    public string UserName { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Role { get; set; } = string.Empty;
+    public string PhoneNumber { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+
+    public string StatusText => IsActive ? "Hoạt động" : "Đã khóa";
+
+    public Brush RoleBadgeBackground => Role switch
+    {
+        "Admin" => new SolidColorBrush(Color.FromRgb(243, 232, 255)),
+        "QuanLyKho" or "Manager" => new SolidColorBrush(Color.FromRgb(254, 243, 199)),
+        "ThuNgan" or "Cashier" => new SolidColorBrush(Color.FromRgb(209, 250, 229)),
+        _ => new SolidColorBrush(Color.FromRgb(241, 245, 249))
+    };
+
+    public Brush RoleBadgeForeground => Role switch
+    {
+        "Admin" => new SolidColorBrush(Color.FromRgb(126, 34, 206)),
+        "QuanLyKho" or "Manager" => new SolidColorBrush(Color.FromRgb(180, 83, 9)),
+        "ThuNgan" or "Cashier" => new SolidColorBrush(Color.FromRgb(4, 120, 87)),
+        _ => new SolidColorBrush(Color.FromRgb(71, 85, 105))
+    };
+
+    public Brush StatusBadgeBackground => IsActive
+        ? new SolidColorBrush(Color.FromRgb(220, 252, 231))
+        : new SolidColorBrush(Color.FromRgb(254, 226, 226));
+
+    public Brush StatusBadgeForeground => IsActive
+        ? new SolidColorBrush(Color.FromRgb(22, 101, 52))
+        : new SolidColorBrush(Color.FromRgb(185, 28, 28));
+}
+
+// Model hiển thị thẻ nhật ký hoạt động
+public class ActivityLogDisplayItem
+{
+    public int Id { get; set; }
+    public string UserName { get; set; } = string.Empty;
+    public string UserDisplayName { get; set; } = string.Empty;
+    public string Action { get; set; } = string.Empty;
+    public string Details { get; set; } = string.Empty;
+    public DateTime Timestamp { get; set; }
+    public string FormattedTimestamp => Timestamp.ToString("dd/MM/yyyy HH:mm");
 }
 
 // Model hỗ trợ hiển thị danh bạ khách hàng

@@ -127,6 +127,13 @@
                             <TextBlock Text="Khách hàng"/>
                         </StackPanel>
                     </Button>
+
+                    <Button x:Name="BtnNavAccounts" Style="{StaticResource SidebarButtonStyle}" Click="NavButton_Click" Tag="Accounts">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="⚙️" FontSize="16" Margin="0,0,12,0"/>
+                            <TextBlock Text="Tài khoản &amp; Nhật ký"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <!-- FOOTER SIDEBAR: TÀI KHOẢN, PHÂN QUYỀN & ĐĂNG XUẤT -->
@@ -504,6 +511,179 @@
                                     <DataGridTextColumn Header="Hạng Khách Hàng" Binding="{Binding CustomerTier}" Width="130"/>
                                 </DataGrid.Columns>
                             </DataGrid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ================= TAB 6: TÀI KHOẢN & NHẬT KÝ (DÀNH CHO ADMIN) ================= -->
+                <Grid x:Name="TabAccounts" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2.3*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="1.4*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- KHỐI BÊN TRÁI: QUẢN LÝ TÀI KHOẢN -->
+                    <Border Grid.Column="0" Background="#FFFFFF" CornerRadius="12" Padding="20">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Tiêu đề phân hệ -->
+                            <StackPanel Grid.Row="0" Margin="0,0,0,16">
+                                <TextBlock Text="QUẢN LÝ TÀI KHOẢN" FontSize="18" FontWeight="Bold" Foreground="#1E293B"/>
+                                <TextBlock Text="Quản lý danh sách tài khoản nội bộ và phân quyền truy cập hệ thống" FontSize="12" Foreground="#64748B" Margin="0,3,0,0"/>
+                            </StackPanel>
+
+                            <!-- Thanh công cụ (Thao tác) -->
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,16">
+                                <Button x:Name="BtnAddAccount" Content="+ Cấp Tài Khoản Mới" Click="BtnAddAccount_Click"
+                                        Background="#10B981" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12"
+                                        Padding="14,9" BorderThickness="0" Cursor="Hand" Margin="0,0,8,0">
+                                    <Button.Resources>
+                                        <Style TargetType="Border">
+                                            <Setter Property="CornerRadius" Value="6"/>
+                                        </Style>
+                                    </Button.Resources>
+                                </Button>
+
+                                <Button x:Name="BtnToggleLockAccount" Content="Khóa / Mở Khóa" Click="BtnToggleLockAccount_Click"
+                                        Background="#F1F5F9" Foreground="#334155" FontWeight="SemiBold" FontSize="12"
+                                        Padding="14,9" BorderThickness="1" BorderBrush="#CBD5E1" Cursor="Hand" Margin="0,0,8,0">
+                                    <Button.Resources>
+                                        <Style TargetType="Border">
+                                            <Setter Property="CornerRadius" Value="6"/>
+                                        </Style>
+                                    </Button.Resources>
+                                </Button>
+
+                                <Button x:Name="BtnChangeAccountPassword" Content="🔑 Đổi Mật Khẩu" Click="BtnChangeAccountPassword_Click"
+                                        Background="#EFF6FF" Foreground="#2563EB" FontWeight="SemiBold" FontSize="12"
+                                        Padding="14,9" BorderThickness="1" BorderBrush="#BFDBFE" Cursor="Hand" Margin="0,0,8,0">
+                                    <Button.Resources>
+                                        <Style TargetType="Border">
+                                            <Setter Property="CornerRadius" Value="6"/>
+                                        </Style>
+                                    </Button.Resources>
+                                </Button>
+
+                                <Button x:Name="BtnDeleteAccount" Content="🗑️ Xóa" Click="BtnDeleteAccount_Click"
+                                        Background="#FEF2F2" Foreground="#DC2626" FontWeight="SemiBold" FontSize="12"
+                                        Padding="14,9" BorderThickness="1" BorderBrush="#FECACA" Cursor="Hand" Margin="0,0,8,0">
+                                    <Button.Resources>
+                                        <Style TargetType="Border">
+                                            <Setter Property="CornerRadius" Value="6"/>
+                                        </Style>
+                                    </Button.Resources>
+                                </Button>
+
+                                <Button Content="🔄 Làm Mới" Click="BtnRefreshAccounts_Click"
+                                        Background="#F8FAFC" Foreground="#475569" FontWeight="SemiBold" FontSize="12"
+                                        Padding="12,9" BorderThickness="1" BorderBrush="#E2E8F0" Cursor="Hand">
+                                    <Button.Resources>
+                                        <Style TargetType="Border">
+                                            <Setter Property="CornerRadius" Value="6"/>
+                                        </Style>
+                                    </Button.Resources>
+                                </Button>
+                            </StackPanel>
+
+                            <!-- Bảng dữ liệu DataGrid Accounts -->
+                            <DataGrid Grid.Row="2" x:Name="DgAccounts" AutoGenerateColumns="False" IsReadOnly="True"
+                                      GridLinesVisibility="Horizontal" BorderThickness="1" BorderBrush="#E2E8F0" Background="#FFFFFF"
+                                      SelectionMode="Single" HeadersVisibility="Column" RowHeight="38">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="45"/>
+                                    <DataGridTextColumn Header="Tên Đăng Nhập" Binding="{Binding UserName}" Width="120" FontWeight="SemiBold"/>
+                                    <DataGridTextColumn Header="Họ Tên" Binding="{Binding FullName}" Width="150"/>
+                                    <DataGridTemplateColumn Header="Phân Quyền" Width="120">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Border CornerRadius="4" Padding="8,3" HorizontalAlignment="Left"
+                                                        Background="{Binding RoleBadgeBackground}">
+                                                    <TextBlock Text="{Binding Role}" Foreground="{Binding RoleBadgeForeground}" 
+                                                               FontWeight="Bold" FontSize="11"/>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Số Điện Thoại" Binding="{Binding PhoneNumber}" Width="110"/>
+                                    <DataGridTemplateColumn Header="Trạng thái" Width="100">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Border CornerRadius="4" Padding="8,3" HorizontalAlignment="Left"
+                                                        Background="{Binding StatusBadgeBackground}">
+                                                    <TextBlock Text="{Binding StatusText}" Foreground="{Binding StatusBadgeForeground}" 
+                                                               FontWeight="SemiBold" FontSize="11"/>
+                                                </Border>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+
+                    <!-- KHỐI BÊN PHẢI: ⏱️ NHẬT KÝ HOẠT ĐỘNG (AUDIT LOGS) -->
+                    <Border Grid.Column="2" Background="#FFFFFF" CornerRadius="12" Padding="18">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Tiêu đề Nhật ký & Nút xóa/làm mới -->
+                            <Grid Grid.Row="0" Margin="0,0,0,15">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="⏱️ NHẬT KÝ HOẠT ĐỘNG" FontSize="16" FontWeight="Bold" Foreground="#1E293B"/>
+                                    <TextBlock Text="Lịch sử truy vết &amp; giao dịch hệ thống" FontSize="11" Foreground="#64748B" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="🔄" ToolTip="Làm mới nhật ký" Click="BtnRefreshActivityLogs_Click"
+                                            Background="#F1F5F9" Foreground="#334155" Width="30" Height="30" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"/>
+                                    <Button Content="🗑️" ToolTip="Xóa sạch nhật ký" Click="BtnClearActivityLogs_Click"
+                                            Background="#FEF2F2" Foreground="#DC2626" Width="30" Height="30" BorderThickness="0" Cursor="Hand"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Danh sách thẻ nhật ký (Audit Log Cards) -->
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="IcActivityLogs">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" 
+                                                    Padding="12,10" Margin="0,0,0,10">
+                                                <StackPanel>
+                                                    <!-- Dòng 1: Tên người thực hiện + Thời gian -->
+                                                    <Grid Margin="0,0,0,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding UserDisplayName}" FontWeight="Bold" 
+                                                                   Foreground="#2563EB" FontSize="13"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding FormattedTimestamp}" Foreground="#94A3B8" 
+                                                                   FontSize="11" VerticalAlignment="Center"/>
+                                                    </Grid>
+
+                                                    <!-- Dòng 2: Tên hành động -->
+                                                    <TextBlock Text="{Binding Action}" FontWeight="SemiBold" Foreground="#0F172A" FontSize="12" Margin="0,0,0,2"/>
+
+                                                    <!-- Dòng 3: Chi tiết thao tác -->
+                                                    <TextBlock Text="{Binding Details}" Foreground="#64748B" FontSize="11" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
                         </Grid>
                     </Border>
                 </Grid>

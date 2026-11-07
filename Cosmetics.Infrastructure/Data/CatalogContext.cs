@@ -19,6 +19,8 @@ public class CatalogContext : DbContext
     public DbSet<BasketItem> BasketItems => Set<BasketItem>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
+    public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -105,6 +107,28 @@ public class CatalogContext : DbContext
             entity.Property(oi => oi.ProductName).HasMaxLength(200);
             entity.Property(oi => oi.PictureUri).HasMaxLength(500);
             entity.Property(oi => oi.UnitPrice).HasColumnType("decimal(18,0)");
+        });
+
+        // === ACTIVITY LOGS ===
+        builder.Entity<ActivityLog>(entity =>
+        {
+            entity.ToTable("ActivityLogs");
+            entity.Property(al => al.UserName).HasMaxLength(256);
+            entity.Property(al => al.UserDisplayName).HasMaxLength(200);
+            entity.Property(al => al.Action).HasMaxLength(100);
+            entity.Property(al => al.Details).HasMaxLength(1000);
+        });
+
+        // === USER ACCOUNTS (QUẢN LÝ TÀI KHOẢN & PHÂN QUYỀN) ===
+        builder.Entity<UserAccount>(entity =>
+        {
+            entity.ToTable("UserAccounts");
+            entity.Property(ua => ua.UserName).IsRequired().HasMaxLength(100);
+            entity.Property(ua => ua.FullName).IsRequired().HasMaxLength(200);
+            entity.Property(ua => ua.Role).IsRequired().HasMaxLength(50);
+            entity.Property(ua => ua.PhoneNumber).HasMaxLength(20);
+            entity.Property(ua => ua.Email).HasMaxLength(256);
+            entity.Property(ua => ua.Password).HasMaxLength(256);
         });
     }
 }
